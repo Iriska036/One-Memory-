@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Одно воспоминание</title>
+  <script src="https://telegram.org"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Georgia', serif; }
+    body { background: #0d0b0a; color: #f3ece1; height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+    #scene-bg { position: absolute; inset: 0; background: radial-gradient(circle at 50% 30%, #26211e 0%, #0d0b0a 100%); transition: background 0.6s ease; z-index: 0; }
+    .flicker { animation: lightFlicker 1.2s infinite; }
+    @keyframes lightFlicker { 0%, 100% { opacity: 1; } 48% { opacity: 0.25; } 52% { opacity: 0.95; } 78% { opacity: 0.35; } }
+    .top-bar { position: relative; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(18, 14, 12, 0.88); border-bottom: 1.5px solid #3a2e28; font-size: 12px; color: #cbbba6; }
+    .top-controls { display: flex; gap: 6px; align-items: center; }
+    .icon-btn { background: #241e1b; border: 1px solid #4a3f37; color: #e6d5b8; padding: 5px 9px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+    .stage { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 10px 14px; overflow-y: auto; }
+    #art-container { display: flex; justify-content: center; align-items: center; min-height: 185px; filter: drop-shadow(0 10px 20px rgba(0,0,0,0.7)); animation: float 3.8s ease-in-out infinite; }
+    @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+    .location-badge { margin-top: 6px; background: rgba(20, 15, 13, 0.82); padding: 4px 12px; border-radius: 14px; font-size: 11px; color: #d6c7b2; border: 1px solid #4a3f37; }
+    .kraft-paper { width: 100%; max-width: 370px; padding: 14px; border-radius: 6px; color: #241910; border: 2px solid #5c432c; box-shadow: 0 10px 26px rgba(0,0,0,0.65), inset 0 0 32px rgba(112, 78, 44, 0.38); background-color: #cfa97e; background-image: radial-gradient(circle at 20% 25%, rgba(139, 98, 56, 0.22) 0%, transparent 45%), radial-gradient(circle at 80% 75%, rgba(92, 62, 32, 0.25) 0%, transparent 50%), repeating-linear-gradient(45deg, rgba(84, 56, 30, 0.04) 0px, rgba(84, 56, 30, 0.04) 2px, transparent 2px, transparent 6px); font-size: 14px; line-height: 1.5; max-height: 45vh; overflow-y: auto; }
+    .poem-line { margin-bottom: 4px; font-style: italic; }
+    .inline-opts { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; margin: 2px 3px; }
+    .word-pill { background: rgba(66, 43, 23, 0.14); border: 1px dashed #6b141a; color: #521015; padding: 1px 7px; border-radius: 5px; font-weight: bold; font-style: normal; font-size: 13px; cursor: pointer; }
+    .word-pill.selected { background: #7f1d1d; color: #fff; border-style: solid; }
+    .phrase-slots { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; min-height: 34px; padding: 6px; background: rgba(66, 43, 23, 0.12); border-radius: 6px; border: 1px dashed #5c432c; }
+    .slot-chip { background: #3b2616; color: #f3ece1; padding: 4px 10px; border-radius: 5px; font-size: 13px; font-weight: bold; }
+    .word-bank { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .bank-btn { background: #e6cba8; border: 1.5px solid #5c432c; color: #241910; padding: 6px 10px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; }
+    .bank-btn:disabled { opacity: 0.35; }
+    .dialogue-box { position: relative; z-index: 3; background: rgba(20, 16, 14, 0.96); border-top: 2px solid #3a2e28; border-radius: 20px 20px 0 0; padding: 16px 16px 24px; box-shadow: 0 -8px 25px rgba(0,0,0,0.65); }
+    .speaker { display: inline-block; font-weight: bold; font-size: 13px; color: #d97706; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .text { font-size: 15px; line-height: 1.48; color: #f3ece1; min-height: 66px; margin-bottom: 14px; }
+    .choices { display: flex; flex-direction: column; gap: 8px; }
+    .choice-btn { background: linear-gradient(180deg, #7f1d1d 0%, #5c1313 100%); color: #fff; border: 1.5px solid #b91c1c; padding: 12px 14px; border-radius: 12px; font-size: 14px; text-align: left; cursor: pointer; }
+    .choice-btn.secondary { background: #241e1b; border-color: #4a3f37; color: #e6d5b8; }
+  </style>
+</head>
+<body>
+  <div id="scene-bg"></div>
+  <div class="top-bar">
+    <span id="chapter-title">Одно воспоминание</span>
+    <div class="top-controls">
+      <span id="endings-counter" style="font-size:11px;color:#9c8c78;">Финалы: 0/6</span>
+      <button class="icon-btn" id="sound-btn" onclick="toggleSound()">🔊</button>
+      <button class="icon-btn" onclick="startGame()">↻</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div id="art-container"></div>
+    <div id="location-name" class="location-badge">Перрон №9 • 23:55</div>
+  </div>
+  <div class="dialogue-box">
+    <div id="speaker-name" class="speaker">Рассказчик</div>
+    <div id="dialogue-text" class="text"></div>
+    <div id="choices-container" class="choices"></div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let soundOn = true, audioCtx = null;
+    function toggleSound() { soundOn = !soundOn; document.getElementById('sound-btn').textContent = soundOn ? '🔊' : '🔇'; }
+    function playSFX(type) {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      if (type === 'click') { osc.type = 'triangle'; osc.frequency.setValueAtTime(320, now); osc.frequency.exponentialRampToValueAtTime(140, now + 0.06); gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.06); }
+      else if (type === 'train') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(110, now); osc.frequency.linearRampToValueAtTime(42, now + 1.0); gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 1.05); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 1.05); }
+      else if (type === 'light_off') { osc.type = 'square'; osc.frequency.setValueAtTime(880, now); osc.frequency.exponentialRampToValueAtTime(90, now + 0.08); gain.gain.setValueAtTime(0.15, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.08); }
+      else if (type === 'good') { osc.type = 'sine'; osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.12); gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.45); }
+      else if (type === 'bad') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(95, now); osc.frequency.linearRampToValueAtTime(48, now + 0.7); gain.gain.setValueAtTime(0.15, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + 0.7); }
+    }
+        function drawArt(type) {
+      const box = document.getElementById('art-container');
+      box.innerHTML = '';
+      if (!type) return;
+      const c = document.createElement('canvas');
+      c.width = 240; c.height = 190;
+      const ctx = c.getContext('2d');
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+
+      function oval(x, y, rx, ry, fill, stroke, lw = 2.5) {
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); }
+      }
+      function poly(pts, fill, stroke, lw = 2.5) {
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.stroke(); }
+      }
+
+      if (type === 'grace') {
+        oval(120, 182, 42, 5, 'rgba(0,0,0,0.5)');
+        poly([[100,135],[97,176],[113,176],[118,142],[122,142],[127,176],[143,176],[140,135]], '#374151', '#141110');
+        poly([[92,175],[114,175],[114,182],[89,182]], '#111827', '#090707', 2);
+        poly([[126,175],[148,175],[151,182],[126,182]], '#111827', '#090707', 2);
+        poly([[84,146],[92,76],[148,76],[156,146]], '#1F242D', '#0D0A09');
+        poly([[108,76],[132,76],[120,98]], '#4B5563', '#0D0A09', 2);
+        poly([[92,80],[76,126],[87,130],[98,92]], '#1F242D', '#0D0A09');
+        poly([[148,80],[164,126],[153,130],[142,92]], '#1F242D', '#0D0A09');
+        oval(80, 131, 5.5, 5.5, '#F3D2B3', '#2B1B17', 2);
+        oval(160, 131, 5.5, 5.5, '#F3D2B3', '#2B1B17', 2);
+        poly([[114,62],[126,62],[126,76],[114,76]], '#E8C19E', '#2B1B17', 2);
+        oval(120, 48, 19, 21, '#F6D8BC', '#2B1B17');
+        oval(112, 48, 2.5, 2.5, '#4A2511'); oval(128, 48, 2.5, 2.5, '#4A2511');
+        [[106,53],[109,55],[134,53],[131,55]].forEach(p => oval(p[0], p[1], 1, 1, '#A1623B'));
+        oval(111, 31, 10, 8, '#593622', '#24130B', 2);
+        oval(122, 28, 12, 8, '#593622', '#24130B', 2);
+        oval(132, 33, 9, 8, '#593622', '#24130B', 2);
+      } else if (type === 'conductor') {
+        oval(120, 182, 45, 5, 'rgba(0,0,0,0.5)');
+        poly([[80,180],[90,78],[150,78],[160,180]], '#6E757D', '#1C1917');
+        poly([[108,78],[132,78],[120,100]], '#E5E0D8', '#1C1917', 1.8);
+        [[113,115],[127,115],[113,135],[127,135]].forEach(p => oval(p[0], p[1], 2.6, 2.6, '#D9A036'));
+        poly([[90,82],[72,126],[83,131],[96,95]], '#6E757D', '#1C1917');
+        poly([[150,82],[168,120],[157,126],[144,95]], '#6E757D', '#1C1917');
+        oval(76, 132, 6, 7, '#B91C1C', '#2B0909', 2);
+        oval(164, 127, 6, 7, '#B91C1C', '#2B0909', 2);
+        poly([[157,138],[172,138],[172,160],[157,160]], '#FDE68A', '#451A03', 2);
+        oval(120, 50, 19, 20, '#EED2B8', '#2B1B17');
+        poly([[101,45],[139,45],[136,53],[104,53]], 'rgba(20,15,13,0.78)');
+        poly([[94,33],[146,33],[140,42],[100,42]], '#B91C1C', '#2B0909');
+        oval(120, 35, 3.5, 3.5, '#FBBF24');
+        poly([[98,42],[142,42],[136,47],[104,47]], '#141110');
+      } else if (type === 'elizabeth') {
+        oval(120, 182, 42, 5, 'rgba(0,0,0,0.5)');
+        poly([[94,45],[88,125],[152,125],[146,45]], '#E5C158', '#3B2D14');
+        poly([[98,136],[142,136],[147,180],[93,180]], '#18181B', '#09090B');
+        poly([[90,78],[108,78],[120,100],[132,78],[150,78],[144,138],[96,138]], '#D4A359', '#2B1B10');
+        poly([[108,78],[132,78],[120,101]], '#F3D2B3', '#2B1B17', 1.8);
+        [[103,98],[136,102],[120,122],[108,128],[132,128]].forEach(p => oval(p[0], p[1], 3, 2.5, '#4A2C11'));
+        poly([[90,82],[76,124],[86,128],[96,94]], '#D4A359', '#2B1B10');
+        poly([[150,82],[164,124],[154,128],[144,94]], '#D4A359', '#2B1B10');
+        poly([[74,121],[87,124],[86,128],[73,125]], '#FBBF24', '#451A03', 1.2);
+        poly([[153,124],[166,121],[167,125],[154,128]], '#FBBF24', '#451A03', 1.2);
+        oval(79, 133, 5, 5, '#F6D8BC', '#2B1B17', 1.8);
+        poly([[77,138],[79,145],[81,138]], '#B91C1C');
+        oval(161, 133, 5, 5, '#F6D8BC', '#2B1B17', 1.8);
+        poly([[159,138],[161,145],[163,138]], '#B91C1C');
+        oval(120, 48, 18, 20, '#F8DEC4', '#2B1B17');
+        oval(112, 47, 2.6, 2.6, '#2563EB'); oval(128, 47, 2.6, 2.6, '#2563EB');
+        poly([[98,42],[106,24],[134,24],[142,42],[120,34]], '#F2D685', '#3B2D14');
+      } else if (type === 'scarf') {
+        oval(120, 182, 42, 5, 'rgba(0,0,0,0.5)');
+        poly([[100,136],[97,180],[114,180],[119,144],[121,144],[126,180],[143,180],[140,136]], '#292524', '#141110');
+        poly([[88,80],[152,80],[156,140],[84,140]], '#D8C3A5', '#2B1E16');
+        poly([[88,84],[74,128],[84,132],[94,96]], '#D8C3A5', '#2B1E16');
+        poly([[152,84],[166,128],[156,132],[146,96]], '#D8C3A5', '#2B1E16');
+        oval(120, 48, 18, 20, '#E8D8C8', '#2B1E16');
+        oval(109, 53, 3.5, 2.2, 'rgba(92,64,51,0.38)'); oval(131, 51, 3.2, 2.5, 'rgba(92,64,51,0.38)');
+        poly([[102,42],[138,42],[136,51],[104,51]], '#241C18');
+        poly([[99,28],[141,28],[143,40],[97,40]], '#4A3525', '#1F150E');
+        poly([[100,66],[140,66],[143,82],[97,82]], '#B91C1C', '#2B0909');
+        poly([[126,80],[140,80],[144,124],[128,124]], '#B91C1C', '#2B0909');
+        poly([[127,112],[142,112],[143,116],[127,116]], '#F8FAFC');
+      } else if (type === 'restaurant') {
+        poly([[10,10],[230,10],[230,175],[10,175]], '#4A2E1B', '#1F1209', 3);
+        poly([[28,24],[88,24],[88,74],[28,74]], '#172033', '#26160C', 3);
+        poly([[152,24],[212,24],[212,74],[152,74]], '#172033', '#26160C', 3);
+        poly([[88,175],[105,94],[135,94],[152,175]], '#991B1B', '#2B0909', 2);
+        poly([[34,116],[78,116],[78,154],[34,154]], '#111827');
+        poly([[30,112],[82,112],[78,130],[34,130]], '#F8FAFC');
+        poly([[162,116],[206,116],[206,154],[162,154]], '#111827');
+        poly([[158,112],[210,112],[206,130],[162,130]], '#F8FAFC');
+      } else if (type === 'key') {
+        oval(120, 46, 20, 20, '#EAB308', '#291D05', 3);
+        oval(120, 46, 8, 8, '#141110', '#291D05', 2);
+        poly([[115,65],[125,65],[125,152],[115,152]], '#EAB308', '#291D05', 2.5);
+        poly([[125,122],[142,122],[142,130],[125,130]], '#EAB308', '#291D05', 2);
+        poly([[125,138],[146,138],[146,147],[125,147]], '#EAB308', '#291D05', 2);
+        oval(108, 38, 5, 5, '#090807'); oval(132, 54, 4.5, 4.5, '#090807'); oval(120, 96, 5, 5, '#090807');
+      } else if (type === 'watch') {
+        poly([[102,12],[138,12],[134,54],[106,54]], '#231712', '#0D0907', 2.5);
+        poly([[106,136],[134,136],[138,178],[102,178]], '#231712', '#0D0907', 2.5);
+        oval(120, 95, 44, 44, '#D4AF37', '#09090B', 3.5);
+        oval(120, 95, 36, 36, '#FDE68A', '#78350F', 1.5);
+        ctx.fillStyle = '#09090B'; ctx.font = 'bold 10px Georgia';
+        ctx.fillText('12', 114, 71); ctx.fillText('3', 145, 98); ctx.fillText('6', 117, 126); ctx.fillText('9', 89, 98);
+        ctx.lineWidth = 2.6; ctx.strokeStyle = '#09090B';
+        ctx.beginPath(); ctx.moveTo(120, 95); ctx.lineTo(120, 74); ctx.moveTo(120, 95); ctx.lineTo(138, 86); ctx.stroke();
+        oval(120, 95, 3, 3, '#09090B');
+      } else if (type === 's1') {
+        poly([[82,176],[92,80],[148,80],[158,176]], '#44403C', '#1C1917');
+        poly([[88,112],[152,112],[152,121],[88,121]], '#CA8A04');
+        poly([[86,142],[154,142],[154,151],[86,151]], '#CA8A04');
+        oval(120, 52, 18, 19, '#D6C7B2', '#1C1917');
+        poly([[102,46],[138,46],[136,55],[104,55]], '#292524');
+      } else if (type === 's2') {
+        poly([[86,176],[95,80],[145,80],[154,176]], '#334155', '#0F172A');
+        oval(120, 52, 17, 18, '#E2D5C8', '#1C1917');
+        poly([[100,48],[106,30],[134,30],[140,48],[144,92],[96,92]], '#3F2E26', '#1C1917');
+      } else if (type === 's3') {
+        poly([[84,176],[94,80],[146,80],[156,176]], '#57534E', '#1C1917');
+        oval(120, 50, 18, 19, '#EAE4DC', '#1C1917');
+        poly([[105,58],[135,58],[120,84]], '#D1D5DB', '#4B5563', 2);
+      } else if (type === 's4') {
+        poly([[88,176],[96,80],[144,80],[152,176]], '#18181B', '#09090B');
+        poly([[96,82],[80,124],[90,128],[100,94]], '#F8FAFC', '#18181B', 2);
+        poly([[144,82],[160,124],[150,128],[140,94]], '#F8FAFC', '#18181B', 2);
+        poly([[108,80],[120,92],[132,80]], '#F8FAFC', '#18181B', 1.8);
+        oval(120, 52, 17, 18, '#F3D9C4', '#2B1B17');
+        poly([[100,48],[106,30],[134,30],[140,48],[142,86],[98,86]], '#6B4423', '#24130B');
+      } else if (type === 'white_platform') {
+        poly([[10,10],[230,10],[230,170],[10,170]], '#F8FAFC', '#CBD5E1', 2);
+        ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(15, 140); ctx.lineTo(225, 140); ctx.stroke();
+        oval(76, 110, 7, 7, '#1E293B');
+        poly([[68,119],[84,119],[88,140],[64,140]], '#0F172A');
+        poly([[148,98],[214,98],[214,130],[148,130]], '#64748B', '#334155', 2);
+        poly([[156,105],[168,105],[168,115],[156,115]], '#FEF08A');
+        poly([[174,105],[186,105],[186,115],[174,115]], '#FEF08A');
+      }
+      box.appendChild(c);
+          }
+        const passengers = [
+      {
+        name: 'Незнакомец №1 • Пожарный', art: 's1',
+        intro: 'Напротив сидит мужчина в обгоревшей форме пожарного, сжимая почерневший ключ. Перед Грейсом появляется жёлтый лист.',
+        n1: [{ t: 'Дым ', o: ['застилает', 'освещает'], c: 0, a: ' глаза,' }, { t: 'Рука дрожит у закрытой двери.' }, { t: 'Я ', o: ['не сумел', 'не захотел'], c: 0, a: ' вернуться назад,' }, { t: 'Но всё же пытался успеть в эти двери...' }],
+        n2: { w: ['Огонь', 'Пепел', 'Хранит', 'Сжигает', 'Боль', 'Ключ'], target: ['Пепел', 'Хранит', 'Боль'] },
+        n3: { q: '«Я опоздал всего на минуту... Этот ключ обжигает мне ладонь до сих пор».', opts: [{ t: 'Разжать его пальцы и забрать обгоревший ключ', g: true }, { t: 'Сказать, что ключ нужно выбросить и забыть', g: false }] },
+        good: 'Пожарный поднимает голову, с облегчением улыбается и растворяется в тёплом свете.',
+        bad: 'Из-под закопчённой каски текут чёрные слёзы. Мужчина медленно тает в тёмную лужу.'
+      },
+      {
+        name: 'Незнакомец №2 • Девушка', art: 's2',
+        intro: 'Напротив сидит девушка, обхватив себя руками. На столе появляется новый жёлтый лист.',
+        n1: [{ t: '— Я кричу себе «помогите!», кричу «перестань! Уберись!», но опять же ', o: ['бегу', 'ухожу'], c: 1, a: ' я обратно, бегу и молю «ты прости...».' }, { t: 'Я устала от боли. Устала терпеть и разбирать наши ', o: ['ссоры', 'тёмные воды'], c: 0, a: '.' }, { t: 'Я ', o: ['не считаю', 'считаю'], c: 0, a: ' виноватым только его. Я ', o: ['тоже', 'не'], c: 0, a: ' причастна ко всему.' }, { t: 'Но та боль, что он причиняет моему телу... Моей душе и ', o: ['рукам', 'мозгам'], c: 1, a: '... Она ', o: ['останется', 'не останется'], c: 1, a: ' вместе. Она расстанется с заботой и ним.' }],
+        n2: { w: ['Ложь', 'Предательство', 'Страх', 'Внутри', 'Его', 'Меня', 'Погубила'], target: ['Страх', 'Внутри', 'Меня'] },
+        n3: { q: '«Я хочу жить свободно... Не хочу думать о прошлом, но оно периодически всплывает в голове. Как мне отпустить его?»', opts: [{ t: 'Займись своей мечтой', g: true }, { t: 'Найди нового парня', g: false }] },
+        good: 'Девушка тихо выдыхает, плечи её расправляются, и она светло исчезает в воздухе.',
+        bad: 'По её щекам стекают чёрные слёзы, и силуэт постепенно превращается в чёрную жидкость.'
+      },
+      {
+        name: 'Незнакомец №3 • Старик', art: 's3',
+        intro: 'Теперь напротив сидит бледный старик с серой бородой и опущенной головой.',
+        n1: [{ t: 'Я как бы воин, но как бы нет. Я почти как тьма, но во мне свет.' }, { t: 'Я ', o: ['тунеядец, трус, позор!', 'трус, предатель, лжец, обидчик.'], c: 1, a: ' Но люди говорят иное.' }, { t: 'Оно мне забирает сон. Ему поддаться я ', o: ['способен', 'не способен'], c: 0, a: ', но извлечён урок — там будет тьма.' }, { t: 'Иное, что во мне царит, ', o: ['гаснет', 'даёт'], c: 1, a: ' надежду каждый вечер, что ', o: ['не', 'я'], c: 1, a: ' смогу когда-нибудь уйти.' }, { t: 'Вот итог мой. Я как бы ', o: ['не воин', 'воин'], c: 1, a: ', но для себя. Я трус, мне нельзя брать меча.' }],
+        n2: { w: ['Любовь', 'Предательство', 'Корысть', 'Пленила', 'Забрала', 'Внутри', 'Меня', 'Мои глаза', 'Тебя'], target: ['Корысть', 'Забрала', 'Мои глаза'] },
+        n3: { q: 'Старик поднимает светло-серые глаза: «Я просто устал... Ты меня не знаешь».', opts: [{ t: 'Разорвать записки и отдать деду', g: true }, { t: 'Сделать из записок кораблики и отдать деду', g: false }] },
+        good: 'Старик смотрит ясными серыми глазами, благодарно кивает и растворяется в свете.',
+        bad: 'Серые глаза тускнеют, по морщинам текут чёрные слёзы, и старик тает.'
+      },
+      {
+        name: 'Незнакомец №4 • Девочка', art: 's4',
+        intro: 'Последнее место напротив занимает девочка 15 лет в чёрной футболке с белыми рукавами и белым воротничком.',
+        n1: [{ t: 'Не покидай, не кидайся в окно.' }, { t: '', o: ['С тобой', 'Без тебя'], c: 1, a: ' я умру, и ', o: ['с тобой', 'без тебя'], c: 1, a: ' я никто.' }, { t: '', o: ['С тобою', 'Без тебя'], c: 0, a: ' воздух мой легче, и дышится мне...' }],
+        n2: { w: ['Спасение', 'Маяк', 'Прости', 'Спектакль', 'Её', 'Свет', 'Меня', 'Акимов', 'Ложь'], target: ['Прости', 'Меня', 'Акимов'] },
+        n3: { q: 'Она поднимает голубые глаза: «Я не знала, как ему сказать... Мне просто не хотелось всё рушить, но он должен был понять, что я не буду лучшей для него подругой после».', opts: [{ t: 'Ты всегда будешь с ним, даже если он не будет тебя вспоминать', g: true }, { t: 'Воспоминания неизбежно стираются, как наши детские фантазии', g: false }] },
+        good: 'Девочка светло улыбается сквозь слёзы и тихо исчезает.',
+        bad: 'Голубые глаза темнеют, чёрные слёзы капают на белый воротник, и она тает.'
+      }
+    ];
+        const scarfChance = {
+      name: 'Второй шанс • Шарфик', art: 'scarf',
+      intro: 'Свет в купе мигает. Напротив сидит Шарфик в красном рождественском шарфе. На столе дрожит последний жёлтый лист.',
+      n1: [{ t: 'В ту рождественскую ночь, когда погас свет, я ', o: ['испугался и не знал, что делать', 'просто ушёл и забыл обо всём'], c: 0, a: '.' }, { t: 'Я ', o: ['никому не хотел навредить', 'не виноват в случившемся'], c: 0, a: ', и теперь я готов принять правду.' }],
+      n2: { w: ['Больно', 'Забыть', 'Но', 'Я', 'Буду', 'Помнить'], target: ['Больно', 'Но', 'Я', 'Буду', 'Помнить'] },
+      n3: { q: 'Шарфик тихо смотрит из-под тени: «Ты правда больше не будешь убегать?»', opts: [{ t: 'Я буду помнить тебя всегда, друг. Прости меня', g: true }, { t: 'Так будет лучше для нас обоих', g: false }] }
+    };
+
+    let savedCount = 0, pIdx = 0, stepScore = 0, inlineSel = {}, builtWords = [];
+    let unlocked = JSON.parse(localStorage.getItem('one_mem_endings') || '[]');
+
+    function unlockEnding(id) {
+      if (!unlocked.includes(id)) { unlocked.push(id); localStorage.setItem('one_mem_endings', JSON.stringify(unlocked)); }
+      document.getElementById('endings-counter').textContent = 'Финалы: ' + unlocked.length + '/6';
+    }
+
+    function setUI(cfg) {
+      const bgEl = document.getElementById('scene-bg');
+      bgEl.style.background = cfg.bg || 'radial-gradient(circle at 50% 30%, #26211e 0%, #0d0b0a 100%)';
+      bgEl.className = cfg.flicker ? 'flicker' : '';
+      document.getElementById('chapter-title').textContent = cfg.chapter || 'Одно воспоминание';
+      document.getElementById('location-name').textContent = cfg.loc || '';
+      if (cfg.noteHTML) { document.getElementById('art-container').innerHTML = cfg.noteHTML; } else { drawArt(cfg.art); }
+      document.getElementById('speaker-name').textContent = cfg.speaker || '';
+      document.getElementById('dialogue-text').innerHTML = cfg.text || '';
+      const cBox = document.getElementById('choices-container');
+      cBox.innerHTML = '';
+      (cfg.choices || []).forEach(ch => {
+        const b = document.createElement('button');
+        b.className = 'choice-btn' + (ch.sec ? ' secondary' : '');
+        b.textContent = ch.t;
+        b.onclick = () => { playSFX(ch.sfx || 'click'); if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); ch.fn(); };
+        cBox.appendChild(b);
+      });
+    }
+
+    function startGame() {
+      savedCount = 0; pIdx = 0;
+      document.getElementById('endings-counter').textContent = 'Финалы: ' + unlocked.length + '/6';
+      setUI({
+        chapter: 'Пролог • Перрон', loc: 'Перрон №9 • 23:55', art: 'grace', speaker: 'Грейс Фоли',
+        text: 'Холодный дождь стучит по крыше вокзала. На путь бесшумно прибывает серебристый поезд без номера. Грейс поправляет чёрное пальто — у входа стоит проводник в сером пальто, красной фуражке и алых перчатках.',
+        choices: [{ t: 'Подойти к проводнику', fn: sceneConductor }, { t: 'Шагнуть мимо в вагон', fn: sceneWagon }]
+      });
+    }
+
+    function sceneConductor() {
+      playSFX('train');
+      setUI({
+        chapter: 'Глава 1 • Плата', loc: 'У входа в вагон', art: 'conductor', speaker: 'Проводник',
+        text: 'Проводник поправляет красной перчаткой козырёк: «Этот рейс вне расписания. Билет стоит одно воспоминание. Что ты отдашь?»',
+        choices: [
+          { t: 'Отдать воспоминание о похоронах Шарфика (цветы на гроб)', fn: () => setUI({ chapter: 'Глава 1 • Плата', loc: 'Воспоминание отдано', art: 'scarf', speaker: 'Рассказчик', text: 'Перед глазами вспыхивает последний взгляд на Шарфика, цветы на крышке гроба — и образ растворяется в тумане. Проводник кивает: «Проходи».', choices: [{ t: 'Войти в вагон-ресторан', fn: sceneWagon }] }) },
+          { t: 'Отказаться и уйти домой', fn: () => { unlockEnding('home'); setUI({ chapter: 'Финал 1 из 6', loc: 'Утренний вокзал', art: 'grace', speaker: 'Концовка: Несостоявшийся рейс', text: 'Грейс отступает назад, и поезд растворяется во тьме. Некоторые воспоминания слишком дороги, чтобы менять их на билет.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] }); } }
+        ]
+      });
+    }
+        function sceneWagon() {
+      setUI({
+        chapter: 'Глава 2 • Вагон-ресторан', loc: 'Красная дорожка • Стол у окна', art: 'restaurant', speaker: 'Рассказчик',
+        text: 'В вагоне-ресторане пахнет корицей. Под ногами — красная ковровая дорожка, вокруг коричневые стены и чёрные столы с белыми скатертями. За столиком сидит блондинка в леопардовой блузке.',
+        choices: [{ t: 'Подойти к Элизабет', fn: sceneElizabeth }]
+      });
+    }
+
+    function sceneElizabeth() {
+      setUI({
+        chapter: 'Глава 2 • Выбор конверта', loc: 'Вагон-ресторан', art: 'elizabeth', speaker: 'Элизабет',
+        text: 'Элизабет поправляет золотые браслеты, касаясь стола острым маникюром, и кладёт на белую скатерть два конверта — золотой и красный: «Я ждала тебя, Грейс. Выбирай».',
+        choices: [{ t: 'Открыть золотой конверт', fn: sceneGoldStart }, { t: 'Открыть красный конверт', fn: sceneRedStart }]
+      });
+    }
+
+    function sceneRedStart() {
+      setUI({
+        chapter: 'Красный конверт', loc: 'Вагон-ресторан', art: 'watch', speaker: 'Грейс Фоли',
+        text: 'Внутри лежат часы: чёрная рамка, кожаный ремешок, жёлтый циферблат с чёрными стрелками. Грейс замирает: «Откуда у Вас его... часы?»',
+        choices: [{ t: 'Выслушать Элизабет', fn: () => setUI({
+          chapter: 'Красный конверт', loc: 'Вагон-ресторан', art: 'elizabeth', speaker: 'Элизабет',
+          text: '«Ты заплатил только за билет, но не за ответы. Жёлтый и Красный знают многое, но это доступно только им. Ты хочешь их забрать?»',
+          choices: [{ t: '«Да, хочу»', fn: () => setUI({
+            chapter: 'Красный конверт', loc: 'Вагон-ресторан', art: 'elizabeth', speaker: 'Элизабет', text: '«Тогда признайся!»',
+            choices: [{ t: 'Попытаться ответить', fn: () => setUI({
+              chapter: 'Тьма', loc: 'Пустота', art: 'watch', bg: '#050505', speaker: 'Грейс Фоли', text: '«Я не могу... Это убьёт меня».',
+              choices: [{ t: 'Далее...', sfx: 'light_off', fn: () => setUI({
+                chapter: 'Потеря', loc: 'Вспышка Рождества', art: 'watch', bg: '#050505', speaker: 'Элизабет',
+                text: '«Тогда отдай воспомина-ния-яяя...» — Грейс: «О ком? О чём?» — Мелькает весёлое Рождество, гаснет свет. Элизабет шепчет: «Ты сам знаешь».',
+                choices: [{ t: 'Очнуться на платформе', fn: () => { unlockEnding('trash'); setUI({ chapter: 'Финал 2 из 6', loc: 'Платформа ЖД', art: 'watch', bg: 'radial-gradient(circle, #334155 0%, #0f172a 100%)', speaker: 'Концовка: Чужая вещь', text: 'Грейс стоит на платформе, глядя на часы в руке: «А зачем мне эти часы?..» Он бросает их в помойку и уходит: «В наше время это уже не ценно. Легче смотреть в телефон». Конец.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] }); } }]
+              }) }]
+            }) }]
+          }) }]
+        }) }]
+      });
+    }
+
+    function sceneGoldStart() {
+      setUI({
+        chapter: 'Золотой конверт', loc: 'Вагон-ресторан', art: 'key', speaker: 'Элизабет',
+        text: 'В конверте лежит золотой ключ, испачканный в чёрных пятнах. Элизабет произносит: «Это твой выбор» — и сознание Грейса проваливается в темноту.',
+        choices: [{ t: 'Очнуться в купе', fn: () => { pIdx = 0; savedCount = 0; startPassenger(); } }]
+      });
+    }
+
+    function startPassenger() {
+      if (pIdx >= passengers.length) { resolveTrial(); return; }
+      stepScore = 0;
+      const p = passengers[pIdx];
+      setUI({ chapter: 'Испытание (' + (pIdx + 1) + '/4)', loc: 'Бело-бежевое купе', art: p.art, bg: 'radial-gradient(circle at 50% 30%, #443c33 0%, #1c1917 100%)', speaker: p.name, text: p.intro, choices: [{ t: 'Взять жёлтый лист (Записка 1/3)', fn: () => renderNote1(p, false) }] });
+    }
+
+    function renderNote1(p, isScarf) {
+      inlineSel = {}; let optCounter = 0;
+      let html = '<div class="kraft-paper">';
+      p.n1.forEach(line => {
+        html += '<div class="poem-line">' + line.t;
+        if (line.o) {
+          const idx = optCounter++;
+          html += '<span class="inline-opts" id="opt-group-' + idx + '">';
+          line.o.forEach((w, wIdx) => { html += '<span class="word-pill" onclick="pickInline(' + idx + ',' + wIdx + ',this)">' + w + '</span>'; });
+          html += '</span>' + (line.a || '');
+        }
+        html += '</div>';
+      });
+      html += '</div>';
+      setUI({
+        chapter: isScarf ? 'Второй шанс • Лист 1/3' : p.name + ' • Лист 1/3', loc: 'Выберите слова на бумаге', noteHTML: html, bg: 'radial-gradient(circle at 50% 30%, #443c33 0%, #1c1917 100%)', flicker: isScarf, speaker: 'Записка 1', text: 'Нажмите на подходящие слова в тексте, затем подтвердите выбор.',
+        choices: [{ t: 'Сложить лист и перейти к Записке 2', fn: () => { let allRight = true, total = 0; p.n1.forEach(l => { if (l.o) { if (inlineSel[total] !== l.c) allRight = false; total++; } }); if (allRight && Object.keys(inlineSel).length === total) stepScore++; renderNote2(p, isScarf); } }]
+      });
+    }
+
+    function pickInline(gIdx, wIdx, el) {
+      playSFX('click'); inlineSel[gIdx] = wIdx;
+      document.getElementById('opt-group-' + gIdx).querySelectorAll('.word-pill').forEach(x => x.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    function renderNote2(p, isScarf) {
+      builtWords = [];
+      function draw() {
+        let html = '<div class="kraft-paper"><div style="font-size:12px;margin-bottom:6px;">Соберите фразу из слов:</div><div class="phrase-slots">' + builtWords.map(w => '<span class="slot-chip">' + w + '</span>').join('') + '</div><div class="word-bank">' + p.n2.w.map(w => '<button class="bank-btn" ' + (builtWords.includes(w) ? 'disabled' : '') + ' onclick="addWord(\'' + w + '\')">' + w + '</button>').join('') + '</div>' + (builtWords.length ? '<button class="bank-btn" style="margin-top:8px;background:#7f1d1d;color:#fff;" onclick="clearWords()">Очистить</button>' : '') + '</div>';
+        setUI({ chapter: isScarf ? 'Второй шанс • Лист 2/3' : p.name + ' • Лист 2/3', loc: 'Соберите ключевую фразу', noteHTML: html, bg: 'radial-gradient(circle at 50% 30%, #443c33 0%, #1c1917 100%)', flicker: isScarf, speaker: 'Записка 2', text: 'Нажимайте на слова по порядку, чтобы сложить истину.', choices: [{ t: 'Перевернуть лист (Записка 3/3)', fn: () => { if (builtWords.join(' ') === p.n2.target.join(' ')) stepScore++; renderNote3(p, isScarf); } }] });
+      }
+      window.addWord = w => { playSFX('click'); builtWords.push(w); draw(); };
+      window.clearWords = () => { playSFX('click'); builtWords = []; draw(); };
+      draw();
+    }
+
+    function renderNote3(p, isScarf) {
+      setUI({
+        chapter: isScarf ? 'Второй шанс • Лист 3/3' : p.name + ' • Лист 3/3', loc: 'Решающий выбор', art: p.art, bg: 'radial-gradient(circle at 50% 30%, #443c33 0%, #1c1917 100%)', flicker: isScarf, speaker: p.name, text: p.n3.q,
+        choices: p.n3.opts.map(o => ({ t: o.t, fn: () => {
+          if (o.g) stepScore++;
+          const survived = stepScore >= 2;
+          if (isScarf) { finishScarfChance(survived); return; }
+          if (survived) savedCount++;
+          playSFX(survived ? 'good' : 'bad');
+          setUI({ chapter: 'Итог (' + (pIdx + 1) + '/4)', loc: 'Бело-бежевое купе', art: p.art, bg: survived ? 'radial-gradient(circle, #3f3a2c 0%, #141110 100%)' : 'radial-gradient(circle, #2b1414 0%, #090808 100%)', speaker: 'Рассказчик', text: survived ? p.good : p.bad, choices: [{ t: 'Продолжить', fn: () => { pIdx++; startPassenger(); } }] });
+        }}))
+      });
+    }
+        function resolveTrial() {
+      if (savedCount === 0) {
+        unlockEnding('conductor');
+        setUI({ chapter: 'Финал 3 из 6', loc: 'Вход в вагон поезда', art: 'conductor', speaker: 'Концовка: Красная фуражка', text: 'Все четверо растаяли в чёрной жидкости. Грейсу становится дурно, темнеет в глазах... Он приходит в себя у входа в вагон — в длинном сером пальто, красной фуражке с козырьком и красных перчатках, встречая следующего пассажира.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] });
+      } else if (savedCount <= 2) {
+        playSFX('light_off');
+        setUI({
+          chapter: 'Тёмное купе', loc: 'Стены темнеют', art: 'scarf', flicker: true, bg: 'radial-gradient(circle, #2b180e 0%, #090706 100%)', speaker: 'Шарфик',
+          text: 'Мигает свет. Стены купе становятся тёмно-коричневыми. Напротив сидит Шарфик — болезненный, лицо в пятнах, в бежевом свитере и красном рождественском шарфе. Он хмуро смотрит на Грейса и спрашивает: «А если б это был я?»',
+          choices: [{ t: 'Далее...', sfx: 'train', fn: () => setUI({
+            chapter: 'Остановка', loc: 'Темнота', art: '', bg: '#000000', speaker: 'Элизабет',
+            text: 'Слышен скрежет тормозов поезда. В темноте звучит голос: «Ты заплатил за билет, но не сказал куда) Он подумал, что тебе стоит выйти на новой работе».',
+            choices: [{ t: 'Открыть глаза', fn: () => { unlockEnding('scarf_stop'); setUI({ chapter: 'Финал 4 из 6', loc: 'Белое пространство', art: 'white_platform', bg: '#e2e8f0', speaker: 'Концовка: «Как?..»', text: 'В пустом белом пространстве фигура Грейса стоит одна на белом перроне, пока поезд уезжает вдаль. Грейс падает на колени и шепчет: «Как?..» Конец игры.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] }); } }]
+          }) }]
+        });
+      } else if (savedCount === 3) {
+        setUI({
+          chapter: 'Признание', loc: 'Купе', art: 'elizabeth', speaker: 'Элизабет',
+          text: 'В купе заходит Элизабет. Молча смотрит на него и говорит: «Ты задумывался о том, что за стеной машиниста сидит незнакомец? Ты его не знаешь, но доверяешь ему свою жизнь. Они тоже доверились <i>тебе</i>. Так почему ты не смог?»',
+          choices: [{ t: '«Я... Я...»', fn: () => setUI({
+            chapter: 'Воспоминание', loc: 'Рождество', art: 'scarf', bg: '#1e1b18', speaker: 'Грейс Фоли',
+            text: 'Мелькают кадры: радостный Шарфик встречает Грейса у двери квартиры на Рождество; друзья весело празднуют... Грейс: «Я не хотел им навредить!»',
+            choices: [{ t: 'Дальше...', sfx: 'light_off', fn: () => setUI({
+              chapter: 'Воспоминание', loc: 'Тёмный дом • Экстренный вызов', art: 'scarf', bg: '#050505', speaker: 'Грейс Фоли',
+              text: 'В доме гаснет свет. Шарфик: «Похоже, электричество... Пойду проверю». Мелькает девушка с телефоном у щеки: «Экстренная служба. Слушаю!» — Грейс: «Я просто боялся... Боялся и не знал, что делать!»',
+              choices: [{ t: 'Вернуться в купе', fn: () => setUI({
+                chapter: 'Второй шанс', loc: 'Светлое купе', art: 'elizabeth', speaker: 'Элизабет',
+                text: 'Грейс в темноте: «Я не знал этих людей. Я... просто не знал, что будет лучше». — Элизабет в купе: «На этом поезде ездят только знающие». Она даёт ему второй шанс.',
+                choices: [{ t: 'Посмотреть на сиденье напротив', fn: () => { stepScore = 0; setUI({ chapter: 'Второй шанс • Шарфик', loc: 'Мигающее купе', art: 'scarf', flicker: true, speaker: scarfChance.name, text: scarfChance.intro, choices: [{ t: 'Взять записку Шарфика (1/3)', fn: () => renderNote1(scarfChance, true) }] }); } }]
+              }) }]
+            }) }]
+          }) }]
+        });
+      } else { sceneWin4of4(); }
+    }
+
+    function finishScarfChance(won) { if (won) { playSFX('good'); sceneWin4of4(); } else { playSFX('bad'); savedCount = 2; resolveTrial(); } }
+
+    function sceneWin4of4() {
+      setUI({
+        chapter: 'Вагон-ресторан', loc: 'Красная дорожка • Стол у окна', art: 'watch', speaker: 'Грейс Фоли',
+        text: 'Элизабет в том же вагоне-ресторане протягивает Грейсу красный конверт. Внутри лежат часы: чёрная рамка, ремешок, жёлтый лист циферблата и чёрные стрелки. Грейс: «Это же... его потерянные часы...» — Элизабет: «Ты хочешь их забрать?»',
+        choices: [
+          { t: 'Да, забрать часы (отдать все воспоминания о Шарфике)', fn: () => { unlockEnding('driver'); setUI({ chapter: 'Финал 5 из 6', loc: 'Кабина машиниста', art: 'watch', bg: 'radial-gradient(circle, #78350f 0%, #090d16 100%)', speaker: 'Концовка: Жёлтый циферблат', text: 'Грейс отдаёт все воспоминания о Шарфике. Боль исчезает вместе с именем друга — и Грейс занимает место машиниста Ночного Экспресса. Конец игры.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] }); } },
+          { t: 'Нет, оставить часы и сохранить память о друге', fn: () => { playSFX('good'); unlockEnding('free'); setUI({ chapter: 'Финал 6 из 6', loc: 'Утренний перрон', art: 'grace', bg: 'radial-gradient(circle, #065f46 0%, #090d16 100%)', speaker: 'Концовка: Свобода', text: 'Грейс качает головой и сходит с поезда на утренний перрон. Он сохранил воспоминания о Шарфике — теперь уже не как проклятие, а как светлую память. Конец игры.', choices: [{ t: '🔄 Начать заново', sec: true, fn: startGame }, { t: '📤 Поделиться игрой', sec: true, fn: shareGame }] }); } }
+        ]
+      });
+    }
+
+    function shareGame() {
+      const shareText = 'Я прошёл мистическую новеллу «Одно воспоминание» (открыто финалов: ' + unlocked.length + '/6)! Попробуй пройти испытание Ночного Экспресса:';
+      const url = 'https://t.me' + encodeURIComponent('https://t.me') + '&text=' + encodeURIComponent(shareText);
+      if (tg && tg.openTelegramLink) tg.openTelegramLink(url); else window.open(url, '_blank');
+    }
+
+    startGame();
+  </script>
+</body>
+</html>
